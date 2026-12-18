@@ -1,63 +1,94 @@
-#include <string>
+#include "Events/InputEventSink.h"
 
-
-#include "Hook.h"
+#include "Config.h"
+#include "Localization.h"
 #include "Utils/BoneUtils.h"
-#include "InputEventSink.h"
-#include "Utils/ActorUtils.h"
 
 namespace Events {
-    static std::mutex _lock;
+    namespace {
+        // Normalize an input event to the key-code space used by SkyUI keymap options:
+        // keyboard = DXScanCode (0-255), mouse = 256 + button index.
+        std::uint32_t NormalizeKeyCode(const RE::ButtonEvent* a_btn) {
+            switch (a_btn->GetDevice()) {
+                case RE::INPUT_DEVICE::kKeyboard:
+                    return a_btn->GetIDCode();
+                case RE::INPUT_DEVICE::kMouse:
+                    return 256u + a_btn->GetIDCode();
+                default:
+                    return 0;
+            }
+        }
+    }  // namespace
 
     InputEventSink& InputEventSink::GetSingleton() noexcept {
-        static InputEventSink inst;
-        return inst;
+        static InputEventSink instance;
+        return instance;
     }
 
     void InputEventSink::Register() {
-        auto dev = RE::BSInputDeviceManager::GetSingleton();
-        if (dev) {
-            dev->AddEventSink(&InputEventSink::GetSingleton());
-            logger::info("InputEventSink installed.");
+        std::lock_guard lock(_lock);
+        if (_registered) {
+            return;
+        }
+        auto* inputManager = RE::BSInputDeviceManager::GetSingleton();
+        if (inputManager) {
+            inputManager->AddEventSink(this);
+            _registered = true;
+            logger::info("[OFootBlock] InputEventSink installed.");
         }
     }
 
-    void InputEventSink::SetToggleKeys(std::uint32_t key1, std::uint32_t key2) noexcept {
-        std::lock_guard<std::mutex> lock(_lock);
-        _key1 = key1;
-        _key2 = key2;
-        _chord.SetKeys(key1, key2);
-    }
-
-    RE::BSEventNotifyControl InputEventSink::ProcessEvent(RE::InputEvent* const* evns,
+    RE::BSEventNotifyControl InputEventSink::ProcessEvent(RE::InputEvent* const* a_events,
                                                           RE::BSTEventSource<RE::InputEvent*>*) {
-        if (!evns || !*evns) return RE::BSEventNotifyControl::kContinue;
+        if (!a_events || !*a_events) {
+            return RE::BSEventNotifyControl::kContinue;
+        }
 
-        auto ev = *evns;
+        auto* ui = RE::UI::GetSingleton();
+        if (!ui || ui->GameIsPaused()) {
+            return RE::BSEventNotifyControl::kContinue;
+        }
 
-        if (ev->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) return RE::BSEventNotifyControl::kContinue;
+        for (RE::InputEvent* event = *a_events; event; event = event->next) {
+            if (event->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) {
+                continue;
+            }
+            auto* button = event->AsButtonEvent();
+            if (!button) {
+                continue;
+            }
 
-        auto* btn = ev->AsButtonEvent();
-        auto isPaused = RE::UI::GetSingleton()->GameIsPaused();
+            const std::uint32_t keyCode = NormalizeKeyCode(button);
+            if (keyCode == 0) {
+                continue;
+            }
 
-        if (isPaused) return RE::BSEventNotifyControl::kContinue;
+            bool triggered = false;
+            {
+                std::lock_guard lock(_lock);
+                const std::uint32_t key1 = Config::GetKey1();
+                const std::uint32_t key2 = Config::GetKey2();
+                if (key1 != _key1 || key2 != _key2) {
+                    _key1 = key1;
+                    _key2 = key2;
+                    _chord.SetKeys(key1, key2);
+                }
 
-        if (!btn) return RE::BSEventNotifyControl::kContinue;
+                if (keyCode == key1 || keyCode == key2) {
+                    triggered = _chord.OnKeyEvent(keyCode, button->IsDown(), button->IsUp());
+                }
+            }
 
-        bool doToggle = false;
-        {
-            std::lock_guard<std::mutex> lock(_lock);
-            if (_chord.OnButtonEvent(btn)) {
-                doToggle = true;
+            if (triggered) {
+                const bool enabled = Utils::BoneUtils::ToggleEnabled();
+                logger::info("[OFootBlock] Hotkey pressed: freeze {}", enabled ? "ON" : "OFF");
+                const std::string message = Localization::Get(enabled ? "NotifyFreezeOn" : "NotifyFreezeOff",
+                                                               enabled ? "OFootBlock: Foot freeze ON"
+                                                                       : "OFootBlock: Foot freeze OFF");
+                RE::DebugNotification(message.c_str());
             }
         }
 
-        if (doToggle) {
-            Hook::CharacterHook::EnableHook();
-        }
-        
         return RE::BSEventNotifyControl::kContinue;
     }
-
-
-}  // namespace Input
+}  // namespace Events

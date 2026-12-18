@@ -7,7 +7,7 @@ message("Using toolchain file ${CMAKE_TOOLCHAIN_FILE}.")
 ########################################################################################################################
 project(
         OFootBlock
-        VERSION 1.0.0
+        VERSION 1.1.0
         DESCRIPTION "SHYUE.CC SKSE plugin built with CommonLibSSE."
         LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
@@ -48,13 +48,13 @@ set(headers
 set(sources
 
 	src/Main.cpp
+    src/Config.cpp
+    src/Localization.cpp
     src/Hook.cpp
 
     src/Utils/BoneUtils.cpp
-    src/Utils/ActorUtils.cpp
 
     src/Events/OFootBlockEventListener.cpp
-    src/Events/EquipEventSink.cpp
     src/Events/InputEventSink.cpp
     src/Events/InputChordDetector.cpp
     src/Events/CellWatcher.cpp
@@ -71,12 +71,6 @@ source_group(
 ########################################################################################################################
 ## Configure target DLL
 ########################################################################################################################
-find_package(pugixml REQUIRED)
-find_package(nlohmann_json REQUIRED)
-find_package(ryml CONFIG REQUIRED)
-find_package(OpenSSL REQUIRED)
-find_path(ARTICUNO_INCLUDE_DIRS "articuno/articuno.h")
-
 add_library(
         ${PROJECT_NAME}
         SHARED
@@ -88,23 +82,14 @@ target_include_directories(${PROJECT_NAME}
         PRIVATE
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/src>
-        $<INSTALL_INTERFACE:src>
-        ${ARTICUNO_INCLUDE_DIRS})
+        $<INSTALL_INTERFACE:src>)
 
 target_include_directories(${PROJECT_NAME}
         PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 
-target_include_directories(${PROJECT_NAME}
-        PRIVATE
-        ${CMAKE_SOURCE_DIR}/external/openvr/headers)
-
 target_link_libraries(${PROJECT_NAME}
         PRIVATE
-        ryml::ryml
-        pugixml
-        nlohmann_json::nlohmann_json
-        OpenSSL::SSL
         PUBLIC
         ${CommonLibName}::${CommonLibName}
 )

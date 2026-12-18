@@ -17,9 +17,6 @@
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/msvc_sink.h>
 
-#include "pugixml.hpp"
-#include "nlohmann/json.hpp"
-
 #define DLLEXPORT __declspec(dllexport)
 
 using namespace std::literals;
@@ -27,8 +24,6 @@ using namespace REL::literals;
 
 namespace logger = SKSE::log;
 namespace fs = std::filesystem;
-
-using json = nlohmann::json;
 
 namespace util {
     using SKSE::stl::report_and_fail;

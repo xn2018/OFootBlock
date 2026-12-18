@@ -1,21 +1,17 @@
 #pragma once
 
-#include <mutex>
-#include <string>
-#include <unordered_set>
-#include <vector>
-
-#include "RE/Skyrim.h"
-#include "SKSE/SKSE.h"
+#include <chrono>
+#include <cstdint>
 
 namespace Events {
-
     struct InputKeyState {
         bool isDown{false};
-        bool consumed{false};  // Prevent repeat
+        bool consumed{false};  // Prevent repeat triggering while both keys stay held
         std::chrono::steady_clock::time_point downTime{};
     };
 
+    // Detects a two-key chord: both keys must be held at the same time, in either press order.
+    // Key codes are normalized: keyboard DXScanCode 0-255, mouse 256 + button index.
     class InputChordDetector {
     public:
         std::uint32_t key1{0};
@@ -23,11 +19,13 @@ namespace Events {
 
         InputKeyState state1;
         InputKeyState state2;
-        void SetKeys(std::uint32_t k1, std::uint32_t k2);
-        bool OnButtonEvent(RE::ButtonEvent* btn);
-        void ResetOnKeyUp(std::uint32_t id);
+
+        void SetKeys(std::uint32_t a_key1, std::uint32_t a_key2);
+        bool OnKeyEvent(std::uint32_t a_keyCode, bool a_isDown, bool a_isUp);
+        void ResetOnKeyUp(std::uint32_t a_keyCode);
 
     private:
-        void UpdateKeyState(std::uint32_t id, RE::ButtonEvent* btn, std::chrono::steady_clock::time_point now);
+        void UpdateKeyState(std::uint32_t a_keyCode, bool a_isDown, bool a_isUp,
+                            std::chrono::steady_clock::time_point a_now);
     };
-}  // namespace Input
+}  // namespace Events

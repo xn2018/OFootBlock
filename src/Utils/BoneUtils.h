@@ -1,77 +1,52 @@
 #pragma once
 
-#include <optional>
-#include <shared_mutex>
-#include <string>
-#include <string_view>
-#include <unordered_set>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 
 #include "RE/A/Actor.h"
 #include "RE/N/NiNode.h"
 
 namespace Utils::BoneUtils {
-    // Store original bone transforms for foot bones
-    class BoneTransformManager {
-    public:
-        static BoneTransformManager* GetSingleton() {
-            static BoneTransformManager singleton;
-            return &singleton;
-        }
+    inline constexpr std::size_t kFootBoneCount = 4;
 
-        void CaptureFootBones(RE::Actor* a_player);
-        void RestoreFootBones(RE::Actor* a_player);
-        void RestoreNPCFootBones(RE::NiAVObject* a_Node);
-        bool HasCapturedBones() const { return m_hasCapturedBones; }
-        void MarkFootBones(RE::Actor* a_player);
-        std::vector<std::string> GetFootBoneNames() const { return m_footBoneNames; }
-        void Clear();
-
-    private:
-        BoneTransformManager() = default;
-
-        struct BoneTransform {
-            RE::NiPoint3 position;
-            RE::NiMatrix3 rotation;
-            float scale;
-        };
-
-        std::unordered_map<std::string, BoneTransform> m_footBoneTransforms;
-        bool m_hasCapturedBones = false;
-
-        // Foot bone names (commonly used in Skyrim skeletons)
-        const std::vector<std::string> m_footBoneNames = {"NPC L Foot [Lft ]", "NPC R Foot [Rft ]", "NPC L Toe0 [LToe]",
-                                                          "NPC R Toe0 [RToe]"};
+    // Order matches the reference layout used internally.
+    enum class FootBoneSlot : std::size_t {
+        kLeftFoot = 0,
+        kRightFoot = 1,
+        kLeftToe = 2,
+        kRightToe = 3,
     };
 
-    class BoneCache {
-    public:
-        // Get singleton
-        static BoneCache* GetSingleton() {
-            static BoneCache singleton;
-            return &singleton;
-        }
+    // -------------------------------------------------------------------------
+    // Scene lifecycle (called from OStim thread start/end mod events).
+    // -------------------------------------------------------------------------
+    void OnSceneStart(RE::Actor* a_actor);
+    void OnSceneEnd(RE::Actor* a_actor);
 
-        // Disable copy and assignment (singleton pattern)
-        BoneCache(const BoneCache&) = delete;
-        void operator=(const BoneCache&) = delete;
+    // Drops all runtime state (active scene actors, cached clean poses, frozen node table).
+    // Bind poses loaded from skeleton NIFs are static and kept.
+    void ClearRuntimeState();
 
-        // Default constructor
-        BoneCache() = default;
+    // -------------------------------------------------------------------------
+    // Per-frame hooks.
+    // -------------------------------------------------------------------------
 
-        // Register bone
-        void RegisterBone(RE::NiAVObject* a_node);
+    // Actor::Update (NPC path). Handles reference binding + freeze restore for scene actors,
+    // and keeps the clean standing pose cache updated for everyone else.
+    void OnActorUpdate(RE::Actor* a_actor, float a_delta);
 
-        // Check whether node is target bone (fast lookup)
-        bool IsTarget(RE::NiAVObject* a_node);
+    // PlayerCharacter::UpdateAnimation (player path), called after the original function.
+    void OnPlayerAnimationUpdate(RE::Actor* a_actor, float a_delta);
 
-        // Clear cache
-        void Clear();
+    // Called BEFORE NiNode::UpdateDownwardPass so the world transform is computed from the frozen rotation.
+    // Returns true if the node's local rotation was overwritten.
+    bool ApplyReferenceRotationBeforeUpdate(RE::NiNode* a_node);
 
-        // Reset cache and re-enable capture
-        void Reset();
-
-        bool HasCached();
-        // Mark capture as complete / set ready
-        void SetReady();
-    };
+    // -------------------------------------------------------------------------
+    // Global enable switch (hotkey).
+    // -------------------------------------------------------------------------
+    bool ToggleEnabled();
+    bool IsEnabled();
+    void SetEnabled(bool a_enabled);
 }  // namespace Utils::BoneUtils

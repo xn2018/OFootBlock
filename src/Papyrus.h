@@ -3,7 +3,6 @@
 #include <RE/Skyrim.h>
 
 namespace OFootBlock {
-    bool RegisterHitCounter(RE::BSScript::IVirtualMachine* vm);
-
-    void InitializeHook(SKSE::Trampoline& trampoline);
-}
+    // Registers the native functions used by the Papyrus script "OFootBlockAPI".
+    bool RegisterPapyrusFunctions(RE::BSScript::IVirtualMachine* a_vm);
+}  // namespace OFootBlock

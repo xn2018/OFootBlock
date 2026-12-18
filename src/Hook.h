@@ -1,19 +1,14 @@
-// SkeletonHook.h
 #pragma once
-#include <mutex>
-#include <unordered_set>
 
 #include "RE/Skyrim.h"
 
 namespace Hook {
-    // Hook PlayerCharacter virtual functions for better performance
+    // Hooks on the player/NPC animation update path and on NiNode world-transform propagation.
     class CharacterHook {
     public:
         static void Install();
-        static void EnableHook();
-        static void SetOStimState(bool state);
-    private:
 
+    private:
         static void UpdateAnimation(RE::Actor* a_this, float a_delta);
         static inline REL::Relocation<decltype(UpdateAnimation)> _UpdateAnimation;
 
