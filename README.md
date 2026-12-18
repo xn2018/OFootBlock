@@ -38,25 +38,30 @@ Skyrim SE 1.5.97 的 SKSE 插件（基于 CommonLibSSE-NG）。进入 OStim 场�
 
 - MCM 脚本 `OFootBlockMCM.psc` 中所有可见文本都先赋给变量（默认值为英文），再通过
   `OFootBlockAPI.GetLocalizedText(key, defaultText)` 从本地化文件覆盖，因此新增语言不需要改脚本。
-- 本地化文件默认位于 `Data/Interface/Localization/OFootBlock_en.txt`，格式为 `Key=Text`（UTF-8；
-  也接受 Skyrim 风格的 `$Key<TAB>Text`，`#`/`;`/`//` 开头为注释）。
-- 插件按游戏 `sLanguage` 选择 `OFootBlock_<lang>.txt`（如 `en`、`de`、`zh` 等），找不到时回退 `OFootBlock_en.txt`，
-  再找不到则使用脚本内置英文默认值；热键开关提示文本也使用同一文件中的 `NotifyFreezeOn/NotifyFreezeOff`。
-- 本地化文件与脚本一起部署：工程 `data/Interface/Localization/`、MO2 模组 `Interface/Localization/`、
-  游戏 `Data/Interface/Localization/`。
+- 翻译文件默认位于社区标准的 `Data/Interface/Translations/OFootBlock_ENGLISH.txt`，采用 Skyrim 社区常用的
+  UTF-16 LE with BOM、`$Key<TAB>Text` 行格式与 LF 换行（加载器同时兼容 UTF-8 / UTF-16 LE/BE 与 `Key=Text`）。
+- 插件按游戏 `sLanguage` 选择 `OFootBlock_<LANGUAGE>.txt`，支持 12 种语言：`ENGLISH`、`CHINESE`、`CZECH`、
+  `FRENCH`、`GERMAN`、`ITALIAN`、`JAPANESE`、`POLISH`、`PORTUGUESE`、`RUSSIAN`、`SPANISH`、`TURKISH`；
+  找不到对应语言文件时回退 `OFootBlock_ENGLISH.txt`，再找不到则使用脚本内置英文默认值；热键开关提示文本也使用同一文件中的
+  `NotifyFreezeOn/NotifyFreezeOff`。
+- 随包提供以 `OFootBlock_ENGLISH.txt` 为母本复制的其余 11 份语言模板（内容暂为英文，供译者直接替换对应值）；参考了
+  `OCum Ascended/Interface/translations` 的语言列表、命名与编码格式。
+- 翻译文件与脚本一起部署：工程 `data/Interface/Translations/`、MO2 模组 `Interface/Translations/`、
+  游戏 `Data/Interface/Translations/`。
 
 ## 构建
 
 - 使用 CMake；依赖仅需 `spdlog`、`directxtk`、`directxmath`、`rapidcsv`（见 `vcpkg.json`）。
-- 本机环境只有 VS 2026（无 VS 2022 生成器），且 vcpkg 的 VS2026 工具链探测不可用；本次使用了本机已有的
-  `x64-windows-static-md` 依赖树（OStimNG 的 CommonLibVR build 产物）作为 `CMAKE_PREFIX_PATH` 进行手工配置构建：
+- 本机 vcpkg 的 VS 工具链探测异常，因此使用已有的 `x64-windows-static-md` 依赖树（OStimNG 的 CommonLibVR build 产物）
+  作为 `CMAKE_PREFIX_PATH` 进行手工配置构建（VS2022 Enterprise，`RelWithDebInfo` 映射到 RELEASE 依赖）：
 
 ```powershell
-cmake -S . -B build/manual -G "Visual Studio 18 2026" -A x64 -DBUILD_TESTS=OFF `
+cmake -S . -B build/vs2022 -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTS=OFF `
   -DCMAKE_PREFIX_PATH=<vcpkg_installed/x64-windows-static-md> `
   -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL `
+  -DCMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO=RELEASE `
   -DCMAKE_CXX_FLAGS="/permissive- /Zc:preprocessor /EHsc /utf-8 /DWIN32_LEAN_AND_MEAN /DNOMINMAX /DUNICODE /D_UNICODE"
-cmake --build build/manual --config Release --parallel
+cmake --build build/vs2022 --config RelWithDebInfo --parallel
 ```
 
-- Papyrus 脚本使用 Creation Kit 自带的 `PapyrusCompiler.exe` 编译（若脚本源码中包含非 ASCII 字符，源文件需保存为 UTF-8 with BOM；当前 MCM 脚本只含英文默认值，本地化文本在 txt 文件中）。
+- Papyrus 脚本使用 Creation Kit 自带的 `PapyrusCompiler.exe` 编译（若脚本源码中包含非 ASCII 字符，源文件需保存为 UTF-8 with BOM；当前 MCM 脚本只含英文默认值，翻译文本在 txt 文件中）。

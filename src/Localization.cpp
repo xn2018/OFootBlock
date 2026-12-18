@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -39,7 +42,8 @@ namespace {
         return result;
     }
 
-    std::filesystem::path GetLocalizationDir() {
+    // Community standard location: Data/Interface/Translations (Skyrim / SkyUI translation files live here).
+    std::filesystem::path GetTranslationsDir() {
         std::vector<wchar_t> buffer(32768, L'\0');
         const DWORD length = ::GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
         std::filesystem::path baseDir;
@@ -48,58 +52,98 @@ namespace {
         } else {
             baseDir = std::filesystem::current_path();
         }
-        return baseDir / L"Data" / L"Interface" / L"Localization";
+        return baseDir / L"Data" / L"Interface" / L"Translations";
     }
 
-    // Maps Skyrim's sLanguage value (e.g. ENGLISH, CHINESE) to the two-letter file suffix.
-    std::string DetectLanguageCode() {
+    // Maps the game's sLanguage value (or a two-letter code) to the community-standard file suffix.
+    // The 12 shipped templates match the languages used by OCum Ascended:
+    // CHINESE, CZECH, ENGLISH, FRENCH, GERMAN, ITALIAN, JAPANESE, POLISH, PORTUGUESE, RUSSIAN, SPANISH, TURKISH.
+    std::string DetectLanguageName() {
         auto* prefs = RE::INIPrefSettingCollection::GetSingleton();
         if (!prefs) {
-            return "en";
+            return "ENGLISH";
         }
         auto* setting = prefs->GetSetting(std::string_view("sLanguage:General"));
         if (!setting || setting->GetType() != RE::Setting::Type::kString) {
-            return "en";
+            return "ENGLISH";
         }
         const char* language = setting->GetString();
         if (!language) {
-            return "en";
+            return "ENGLISH";
         }
 
         const std::string upper = ToUpperAscii(language);
-        static constexpr std::pair<std::string_view, std::string_view> kLanguageCodes[] = {
-            {"ENGLISH", "en"}, {"EN", "en"},     {"GERMAN", "de"},   {"DE", "de"},     {"FRENCH", "fr"},
-            {"FR", "fr"},      {"SPANISH", "es"}, {"ES", "es"},       {"ITALIAN", "it"}, {"IT", "it"},
-            {"JAPANESE", "ja"}, {"JA", "ja"},    {"POLISH", "pl"},   {"PL", "pl"},     {"RUSSIAN", "ru"},
-            {"RU", "ru"},      {"CHINESE", "zh"}, {"ZH", "zh"},      {"PORTUGUESE", "pt"}, {"PT", "pt"},
-            {"CZECH", "cs"},   {"CS", "cs"},     {"KOREAN", "ko"},   {"KO", "ko"},
+        static constexpr std::pair<std::string_view, std::string_view> kLanguages[] = {
+            {"ENGLISH", "ENGLISH"},   {"EN", "ENGLISH"},       {"GERMAN", "GERMAN"},     {"DE", "GERMAN"},
+            {"FRENCH", "FRENCH"},     {"FR", "FRENCH"},        {"SPANISH", "SPANISH"},   {"ES", "SPANISH"},
+            {"ITALIAN", "ITALIAN"},   {"IT", "ITALIAN"},       {"JAPANESE", "JAPANESE"}, {"JA", "JAPANESE"},
+            {"POLISH", "POLISH"},     {"PL", "POLISH"},        {"RUSSIAN", "RUSSIAN"},   {"RU", "RUSSIAN"},
+            {"CHINESE", "CHINESE"},   {"ZH", "CHINESE"},       {"PORTUGUESE", "PORTUGUESE"}, {"PT", "PORTUGUESE"},
+            {"CZECH", "CZECH"},       {"CS", "CZECH"},         {"TURKISH", "TURKISH"},   {"TR", "TURKISH"},
         };
-        for (const auto& [name, code] : kLanguageCodes) {
+        for (const auto& [name, standard] : kLanguages) {
             if (upper == name) {
-                return std::string(code);
+                return std::string(standard);
             }
         }
-        return "en";
+        return "ENGLISH";
     }
 
-    // Accepts both "Key=Text" and Skyrim translation style "$Key<TAB>Text". Returns false if nothing usable was found.
-    bool ParseLocalizationFile(const std::filesystem::path& a_path, std::unordered_map<std::string, std::string>& a_out) {
+    // Converts UTF-16LE / UTF-16BE (with BOM, Skyrim translation file style) or UTF-8 to UTF-8 text.
+    std::string DecodeText(const std::string& a_bytes) {
+        if (a_bytes.size() >= 2) {
+            const auto b0 = static_cast<unsigned char>(a_bytes[0]);
+            const auto b1 = static_cast<unsigned char>(a_bytes[1]);
+            const bool utf16 = (b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF);
+            if (utf16) {
+                const bool bigEndian = (b0 == 0xFE);
+                const std::size_t unitCount = (a_bytes.size() - 2) / 2;
+                std::wstring wide(unitCount, L'\0');
+                const auto* src = reinterpret_cast<const unsigned char*>(a_bytes.data() + 2);
+                for (std::size_t i = 0; i < unitCount; ++i) {
+                    const std::uint16_t unit =
+                        bigEndian ? static_cast<std::uint16_t>((src[i * 2] << 8) | src[i * 2 + 1])
+                                  : static_cast<std::uint16_t>((src[i * 2 + 1] << 8) | src[i * 2]);
+                    wide[i] = static_cast<wchar_t>(unit);
+                }
+                if (wide.empty()) {
+                    return {};
+                }
+                const int needed = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                                                         nullptr, 0, nullptr, nullptr);
+                if (needed <= 0) {
+                    return {};
+                }
+                std::string utf8(static_cast<std::size_t>(needed), '\0');
+                ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), utf8.data(), needed,
+                                      nullptr, nullptr);
+                return utf8;
+            }
+        }
+
+        if (a_bytes.size() >= 3 && static_cast<unsigned char>(a_bytes[0]) == 0xEF &&
+            static_cast<unsigned char>(a_bytes[1]) == 0xBB && static_cast<unsigned char>(a_bytes[2]) == 0xBF) {
+            return a_bytes.substr(3);
+        }
+        return a_bytes;
+    }
+
+    // Accepts Skyrim translation style "$Key<TAB>Text" and simple "Key=Text" lines.
+    bool ParseTranslationFile(const std::filesystem::path& a_path, std::unordered_map<std::string, std::string>& a_out) {
         std::ifstream input(a_path, std::ios::binary);
         if (!input.is_open()) {
             return false;
         }
 
-        bool firstLine = true;
-        std::string line;
-        while (std::getline(input, line)) {
-            if (firstLine) {
-                firstLine = false;
-                if (line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF &&
-                    static_cast<unsigned char>(line[1]) == 0xBB && static_cast<unsigned char>(line[2]) == 0xBF) {
-                    line.erase(0, 3);
-                }
-            }
+        const std::string raw((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+        if (raw.empty()) {
+            return false;
+        }
 
+        const std::string text = DecodeText(raw);
+        std::istringstream stream(text);
+        std::string line;
+        while (std::getline(stream, line)) {
             std::string_view view = TrimView(line);
             if (view.empty() || view.front() == '#' || view.front() == ';' || view.front() == '[' ||
                 (view.size() >= 2 && view[0] == '/' && view[1] == '/')) {
@@ -132,26 +176,26 @@ namespace {
     }
 
     void LoadInternal() {
-        const auto dir = GetLocalizationDir();
-        const std::string languageCode = DetectLanguageCode();
+        const auto dir = GetTranslationsDir();
+        const std::string language = DetectLanguageName();
 
         std::vector<std::filesystem::path> candidates;
-        if (languageCode != "en") {
-            candidates.push_back(dir / ("OFootBlock_" + languageCode + ".txt"));
+        if (language != "ENGLISH") {
+            candidates.push_back(dir / ("OFootBlock_" + language + ".txt"));
         }
-        candidates.push_back(dir / "OFootBlock_en.txt");
+        candidates.push_back(dir / "OFootBlock_ENGLISH.txt");
 
         for (const auto& path : candidates) {
             std::unordered_map<std::string, std::string> parsed;
-            if (ParseLocalizationFile(path, parsed)) {
+            if (ParseTranslationFile(path, parsed)) {
                 g_entries = std::move(parsed);
-                logger::info("[OFootBlock] Loaded localization file '{}' ({} entries).", path.string(), g_entries.size());
+                logger::info("[OFootBlock] Loaded translation file '{}' ({} entries).", path.string(), g_entries.size());
                 return;
             }
         }
 
-        logger::warn("[OFootBlock] Localization file '{}' not found; using built-in English defaults.",
-                     (dir / "OFootBlock_en.txt").string());
+        logger::warn("[OFootBlock] Translation file '{}' not found; using built-in English defaults.",
+                     (dir / "OFootBlock_ENGLISH.txt").string());
     }
 }  // namespace
 

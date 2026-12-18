@@ -16,6 +16,6 @@ Bool Function SetFreezeTarget(Int a_target) native global
 Int Function GetFreezeBones() native global
 Bool Function SetFreezeBones(Int a_bones) native global
 
-; Looks up a localized string from Interface/Localization/OFootBlock_<language>.txt.
+; Looks up a translated string from Interface/Translations/OFootBlock_<LANGUAGE>.txt (e.g. OFootBlock_ENGLISH.txt).
 ; Returns a_fallback when the file or key does not exist.
 String Function GetLocalizedText(String a_key, String a_fallback) native global

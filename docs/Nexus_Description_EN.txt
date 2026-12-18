@@ -1,0 +1,131 @@
+[size=6][b]OFootBlock[/b][/size]
+
+[b]Freezes the foot and toe bones of female actors during OStim scenes, so scene animations drive the rest of the body without bending the feet.[/b]
+
+OFootBlock is a lightweight SKSE64 plugin for Skyrim Special Edition 1.5.97. When an OStim scene starts, it captures a clean reference rotation for each female actor's feet and toes and keeps those local rotations locked while the scene plays. When the scene ends, the bones are released and normal animation resumes.
+
+------------------------------------------------------------
+
+[size=5][b]Features[/b][/size]
+
+[list]
+[*][b]Per-actor foot locking[/b] — every female actor in the scene gets her own reference pose and bone bindings. Multi-actor scenes do not overwrite each other.
+[*][b]Clean reference pose[/b] — instead of blindly using the first frame of the scene animation, OFootBlock picks the cleanest available source. Priority: (1) [b]clean idle pose[/b] cached while the actor stood still outside a scene; (2) [b]skeleton bind pose[/b] read from the race's skeleton NIF if no idle pose has been cached yet; (3) [b]current pose[/b] at scene start as a last resort.
+[*][b]Same-frame restore[/b] — rotations are restored after animation updates and before world transforms are propagated, so the lock takes effect immediately.
+[*][b]Female actors only[/b] — male actors are skipped completely and keep their normal OStim foot animations.
+[*][b]MCM menu (SkyUI)[/b] — configurable in game with immediate effect: a two-key combo hotkey (default Left Shift + F6), freeze target (Player only or All scene actors), and freeze bones (Feet, Toes, or Feet and toes).
+[*][b]Persistent settings[/b] — MCM changes are saved immediately to [code]Data/SKSE/Plugins/OFootBlock.ini[/code].
+[*][b]Translation-ready[/b] — all MCM text is read from [code]Data/Interface/Translations/OFootBlock_ENGLISH.txt[/code]; additional languages can be added without editing scripts.
+[/list]
+
+------------------------------------------------------------
+
+[size=5][b]Requirements[/b][/size]
+
+[list]
+[*][b]Skyrim Special Edition 1.5.97[/b] (classic SE; not built for 1.6.x Anniversary Edition)
+[*][b]SKSE64[/b] for Skyrim SE 1.5.97
+[*][b]Address Library for SKSE Plugins[/b]
+[*][b]SkyUI[/b] (for the MCM menu)
+[*][b]OStim Standalone[/b] (the plugin ESP declares [code]OStim.esp[/code] as a master and listens to its thread start/end events)
+[/list]
+
+------------------------------------------------------------
+
+[size=5][b]Installation[/b][/size]
+
+[b]1.[/b] Install the archive with Mod Organizer 2 or Vortex.
+[b]2.[/b] Enable [code]OFootBlock.esp[/code] in your load order (after [code]OStim.esp[/code]).
+[b]3.[/b] Start the game, open the MCM (Mod Configuration Menu), and select [b]OFootBlock[/b].
+[b]4.[/b] Optional: change the combo keys, freeze target, or freeze bones. Defaults are: [b]Left Shift + F6[/b], [b]All scene actors[/b], [b]Feet and toes[/b].
+
+When the game is unpaused, hold both combo keys to toggle freezing. A small notification (for example [code]OFootBlock: Foot freeze ON[/code]) confirms the state. The freeze switch always starts enabled each session; the MCM options and keys persist in the INI file.
+
+------------------------------------------------------------
+
+[size=5][b]MCM Options[/b][/size]
+
+[list]
+[*][b]Combo Key 1[/b] — first key of the chord. Default: Left Shift.
+[*][b]Combo Key 2[/b] — second key of the chord. Default: F6. Both keys must be held together to toggle; the two keys cannot be set to the same key.
+[*][b]Freeze Target[/b] — [b]Player only[/b]: only the female player is frozen. [b]All scene actors[/b]: every female actor in the OStim scene is frozen. Male actors are never frozen.
+[*][b]Freeze Bones[/b] — [b]Feet[/b], [b]Toes[/b], or [b]Feet and toes[/b].
+[/list]
+
+Changes take effect immediately, even during an active scene.
+
+------------------------------------------------------------
+
+[size=5][b]How It Works[/b][/size]
+
+[list]
+[*]OStim thread start/end events tell the plugin which actors are in the current scene.
+[*]Only female actors are registered. For each one, the plugin resolves the standard Skyrim bones [code]NPC L Foot [Lft ][/code], [code]NPC R Foot [Rft ][/code], [code]NPC L Toe0 [LToe][/code] and [code]NPC R Toe0 [RToe][/code].
+[*]The plugin stores a reference rotation for those bones and writes it back after animation updates and right before [code]NiNode::UpdateDownwardPass[/code] computes world transforms, so the frozen rotation is used in the same frame.
+[*]Reference priority: clean standing idle pose cache, then skeleton bind pose, then current pose. The log records which source was used for each actor.
+[*]Bones and actors are automatically rebound if an actor's 3D is reloaded.
+[/list]
+
+------------------------------------------------------------
+
+[size=5][b]Notes and Limitations[/b][/size]
+
+[list]
+[*]Freezing applies only to female actors by design. Male actors, creatures, and non-OStim animations are never affected.
+[*]The plugin expects the standard Skyrim skeleton foot/toe bone names listed above. Custom skeletons that rename or remove these bones are not supported.
+[*]Only local rotations of the foot/toe bones are locked; positions and scales are left to the animation system.
+[*]If an actor enters a scene without having stood still outside a scene first (for example, right after loading a save), the skeleton bind-pose fallback is used. This is still clean, but the idle-pose cache usually matches the actor's current footwear and stance more closely.
+[*]The hotkey switch is runtime-only (enabled by default each session); MCM values (keys, target, bones) are persisted in [code]Data/SKSE/Plugins/OFootBlock.ini[/code].
+[*]The ESP contains only two quests (the OStim addon bridge and the MCM quest) and does not edit any vanilla records.
+[/list]
+
+------------------------------------------------------------
+
+[size=5][b]Troubleshooting[/b][/size]
+
+[list]
+[*]Make sure [code]OFootBlock.dll[/code] is in [code]Data/SKSE/Plugins[/code], the PEX files are in [code]Data/Scripts[/code], and [code]OFootBlock.esp[/code] is enabled after [code]OStim.esp[/code].
+[*]Open [code]Documents/My Games/Skyrim Special Edition/SKSE/OFootBlock.log[/code]. After a scene starts, look for lines such as [code]Scene start actor ... refs clean=4 bindPose=0 currentPose=0[/code]. Male actors are logged as skipped.
+[*]If the MCM is missing from the list, check that SkyUI is installed and that [code]OFootBlockMCM.pex[/code] and [code]OFootBlock.esp[/code] are deployed.
+[*]If feet still animate, confirm the actor is female, the freeze switch is ON (press the combo keys again for the notification), and the skeleton uses the standard bone names.
+[/list]
+
+------------------------------------------------------------
+
+[size=5][b]Translation[/b][/size]
+
+Translation files live in [code]Data/Interface/Translations[/code]. The English master file is [code]OFootBlock_ENGLISH.txt[/code] (UTF-16 LE with BOM, [code]$Key&lt;Tab&gt;Text[/code] lines, LF line endings). Eleven additional language templates are included with the download: [code]OFootBlock_CHINESE.txt[/code], [code]OFootBlock_CZECH.txt[/code], [code]OFootBlock_FRENCH.txt[/code], [code]OFootBlock_GERMAN.txt[/code], [code]OFootBlock_ITALIAN.txt[/code], [code]OFootBlock_JAPANESE.txt[/code], [code]OFootBlock_POLISH.txt[/code], [code]OFootBlock_PORTUGUESE.txt[/code], [code]OFootBlock_RUSSIAN.txt[/code], [code]OFootBlock_SPANISH.txt[/code] and [code]OFootBlock_TURKISH.txt[/code]. They currently contain the English text and can be translated in place. The plugin selects the file from the game's [code]sLanguage[/code] setting and falls back to [code]OFootBlock_ENGLISH.txt[/code]. The loader also accepts UTF-8 files and [code]Key=Text[/code] lines.
+
+------------------------------------------------------------
+
+[size=5][b]Included Files[/b][/size]
+
+[list]
+[*][code]SKSE/Plugins/OFootBlock.dll[/code] — SKSE plugin
+[*][code]OFootBlock.esp[/code] — OStim addon quest and MCM quest
+[*][code]Scripts/OFootBlock.pex[/code], [code]OFootBlockAPI.pex[/code], [code]OFootBlockMCM.pex[/code] — Papyrus scripts
+[*][code]Interface/Translations/OFootBlock_ENGLISH.txt[/code] and 11 language templates (translation files)
+[*][code]Scripts/Source/*.psc[/code] — Papyrus sources (reference)
+[/list]
+
+------------------------------------------------------------
+
+[size=5][b]Credits[/b][/size]
+
+[list]
+[*][b]Shyuecc[/b] — plugin author
+[*][b]CommonLibSSE-NG[/b] — SKSE plugin framework
+[*][b]SkyUI[/b] — MCM API
+[*][b]OStim Standalone team[/b] — OStim and its mod events
+[/list]
+
+[size=5][b]Version History[/b][/size]
+
+[b]1.1.0[/b]
+[list]
+[*]Clean reference pose selection: clean idle pose cache, skeleton bind-pose fallback, current-pose fallback.
+[*]Per-actor bone state and automatic rebinding.
+[*]MCM menu with two-key combo hotkey, freeze target, and freeze bone selection.
+[*]Female-only foot freezing (male actors are skipped).
+[*]Translation support under [code]Interface/Translations[/code].
+[/list]

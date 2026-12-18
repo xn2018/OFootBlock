@@ -1,8 +1,8 @@
 ﻿Scriptname OFootBlockMCM extends SKI_ConfigBase
 
 ; All visible MCM text is filled from variables. Defaults are English; every string is overridden from
-; Data/Interface/Localization/OFootBlock_<language>.txt (falling back to OFootBlock_en.txt) through
-; OFootBlockAPI.GetLocalizedText(key, defaultText).
+; Data/Interface/Translations/OFootBlock_<LANGUAGE>.txt (falling back to OFootBlock_ENGLISH.txt)
+; through OFootBlockAPI.GetLocalizedText(key, defaultText).
 
 String _sModName = "OFootBlock"
 String _sPageSettings = "Settings"
